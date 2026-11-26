@@ -1,6 +1,6 @@
 ### 🎯 Visão Geral do Produto
 
-Aplicativo mobile em React Native para gerenciamento de treinos de academia, com visualização de progresso estilo GitHub contributions (grade de 365 dias) e execução guiada de treinos com temporizador de descanso.
+Aplicativo mobile em React Native para gerenciamento de treinos de academia, com visualização de progresso estilo GitHub contributions (grade anual de 365 ou 366 dias) e execução guiada de treinos com temporizador de descanso.
 
 ### Motivação
 
@@ -36,7 +36,12 @@ Quando eu for para academia treinar, quero poder iniciar um treino que eu montei
   - Quero ver o descanso entre séries e receber um aviso local ao final, quando permitido pelo sistema.
   - Quero retomar a sessão com a mesma prescrição e com o descanso recalculado pelo horário previsto, mesmo após fechar o app.
   - Quero poder pular descanso ou exercício, cancelar a sessão ou finalizar e ver o resumo com duração e volume. O histórico de treinos realizados conta apenas sessões finalizadas com pelo menos uma série concluída.
-- como usuario, quero acompanhar o meu progresso de exercícios.
+- Quero acompanhar meu progresso nas abas Início e Progresso.
+  - Quero consultar o ano atual ou outro ano na grade e ver a contagem exata de treinos em cada dia. As cores representam zero, um e dois ou mais treinos.
+  - Quero comparar o volume diário (kg × repetições) por ficha, navegando entre meses e consultando os valores em uma tabela acessível.
+  - Quero ver os totais anual e mensal, a sequência atual até hoje ou ontem, a melhor sequência e o próximo marco anual em múltiplos de 100 treinos.
+  - Quero comparar o total acumulado no ano atual com o mesmo período do ano anterior quando houver treinos no período de referência.
+  - As métricas usam a data local registrada ao finalizar o treino.
 
 ### Brainstorm
 

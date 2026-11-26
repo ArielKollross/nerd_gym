@@ -10,9 +10,11 @@ import WorkoutEntry from "@/app/workout/[id]";
 import { DemoAccountProvider } from "@/contexts/demo-account";
 import { WorkoutsProvider } from "@/contexts/workouts";
 import type { SavedWorkout, WorkoutDraft } from "@/data/workout-database";
-import type { WorkoutSession } from "@/data/workout-sessions";
+import type { ProgressEntry, WorkoutSession } from "@/data/workout-sessions";
 import { HomeScreen } from "@/screens/home";
+import { ProgressScreen } from "@/screens/progress";
 import { WorkoutsScreen } from "@/screens/workouts";
+import { localDateKey } from "@/utils/activity";
 
 jest.mock("expo-router", () => ({
 	router: {
@@ -57,6 +59,7 @@ async function setup(
 	view = <WorkoutsScreen />,
 	initialSession?: WorkoutSession,
 	beforeStart?: Promise<void>,
+	loadProgress: () => Promise<ProgressEntry[]> = async () => [],
 ) {
 	let nextId = 2;
 	const active = initialSession ?? {
@@ -69,6 +72,7 @@ async function setup(
 		startedAt: Date.now(),
 		restUntil: null,
 		endedAt: null,
+		completedDate: null,
 		durationSeconds: null,
 		volume: null,
 	};
@@ -84,6 +88,7 @@ async function setup(
 		suggestWeight: jest.fn(async () => null),
 		active: jest.fn(async () => null),
 		history: jest.fn(async () => []),
+		progress: jest.fn(loadProgress),
 		skipRest: jest.fn(async () => active),
 		skipExercise: jest.fn(async () => active),
 		finish: jest.fn(async () => ({
@@ -473,6 +478,7 @@ test("mantém o resumo de uma sessão retomada de ficha excluída", async () => 
 		status: "open",
 		restUntil: null,
 		endedAt: null,
+		completedDate: null,
 		durationSeconds: null,
 		volume: null,
 		skipped: [0],
@@ -507,4 +513,39 @@ test("bloqueia Voltar enquanto a criação da sessão aguarda o SQLite", async (
 	expect(router.replace).not.toHaveBeenCalled();
 	allowStart();
 	await screen.findByLabelText("Carga (kg)");
+});
+
+test("mostra erro da consulta de progresso e carrega os totais ao tentar novamente", async () => {
+	const now = new Date();
+	const loadProgress = jest
+		.fn<Promise<ProgressEntry[]>, []>()
+		.mockRejectedValueOnce(new Error("SQLite indisponível"))
+		.mockResolvedValue([
+			{
+				date: localDateKey(now),
+				sheetId: 1,
+				sheetName: "Costas",
+				count: 3,
+				volume: 120,
+			},
+		]);
+	await setup(
+		[existing],
+		[],
+		<ProgressScreen />,
+		undefined,
+		undefined,
+		loadProgress,
+	);
+	expect(await screen.findByRole("alert")).toHaveTextContent(
+		"Não foi possível carregar a atividade.",
+	);
+	expect(screen.queryByRole("button", { name: "Próximo mês" })).toBeNull();
+	await press("Tentar novamente");
+	expect(
+		await screen.findByText(`TREINOS EM ${now.getFullYear()}`),
+	).toBeOnTheScreen();
+	expect(
+		screen.getByLabelText(`Dia ${now.getDate()}: 120 kg × repetições`),
+	).toBeOnTheScreen();
 });

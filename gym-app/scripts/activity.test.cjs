@@ -11,15 +11,6 @@ const result = ts.transpileModule(source, {
 const loaded = { exports: {} };
 new Function("exports", result.outputText)(loaded.exports);
 
-test("a demonstração gera 364 dias com níveis de zero, uma e duas ou mais atividades", () => {
-	assert.equal(typeof loaded.exports.createDemoLevels, "function");
-	const levels = loaded.exports.createDemoLevels();
-	assert.equal(levels.length, 364);
-	assert.deepEqual([...new Set(levels)].sort(), [0, 1, 2]);
-	assert.deepEqual(levels.slice(0, 8), [0, 2, 0, 0, 0, 2, 0, 1]);
-	assert.deepEqual(levels, loaded.exports.createDemoLevels());
-});
-
 test("datas são estáveis e a grade alinha dias em semanas de domingo a sábado", () => {
 	assert.equal(typeof loaded.exports.createActivityWeeks, "function");
 	const weeks = loaded.exports.createActivityWeeks(2025, [0, 1, 2, 2, 0]);
@@ -28,16 +19,22 @@ test("datas são estáveis e a grade alinha dias em semanas de domingo a sábado
 	assert.deepEqual(weeks[0][3], {
 		date: "2025-01-01",
 		level: 0,
+		count: 0,
 		month: 0,
 		day: 1,
 	});
 	assert.equal(weeks[1][0].date, "2025-01-05");
-	assert.equal(weeks.flat().filter(Boolean).length, 5);
+	assert.equal(weeks.flat().filter(Boolean).length, 365);
 });
 
-test("uma grade vazia e anos bissextos preservam a associação temporal", () => {
+test("uma grade sem treinos e anos bissextos preservam a associação temporal", () => {
 	assert.equal(typeof loaded.exports.createActivityWeeks, "function");
-	assert.deepEqual(loaded.exports.createActivityWeeks(2025, []), []);
+	assert.ok(
+		loaded.exports
+			.createActivityWeeks(2025, [])
+			.flat()
+			.every((day) => day === null || day.count === 0),
+	);
 	const days = loaded.exports
 		.createActivityWeeks(2024, Array(366).fill(0))
 		.flat()

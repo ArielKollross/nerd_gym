@@ -12,7 +12,7 @@ test("reabre o mesmo banco quando a primeira leitura falha", async () => {
 	const migration = {
 		execAsync: jest.fn(async () => {}),
 		getFirstAsync: jest.fn(async (sql: string) =>
-			sql === "PRAGMA user_version" ? { user_version: 3 } : null,
+			sql === "PRAGMA user_version" ? { user_version: 4 } : null,
 		),
 	};
 	const openDatabase = jest.mocked(openDatabaseAsync);

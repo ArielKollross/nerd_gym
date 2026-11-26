@@ -3,6 +3,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useContext,
+	useEffect,
 	useState,
 } from "react";
 import type {
@@ -11,10 +12,17 @@ import type {
 	WorkoutRepository,
 } from "@/data/workout-database";
 
-import type { WorkoutSession } from "@/data/workout-sessions";
+import type { ProgressEntry, WorkoutSession } from "@/data/workout-sessions";
+
+type ProgressState = {
+	entries: ProgressEntry[];
+	status: "loading" | "ready" | "error";
+};
 
 const WorkoutsContext = createContext<{
 	workouts: SavedWorkout[];
+	progress: ProgressState;
+	retryProgress: () => void;
 	sessions: WorkoutRepository["sessions"];
 	activeSession: WorkoutSession | null;
 	updateActiveSession: (session: WorkoutSession) => void;
@@ -36,8 +44,38 @@ export function WorkoutsProvider({
 }) {
 	const [workouts, setWorkouts] = useState(initialWorkouts);
 	const [activeSession, setActiveSession] = useState(initialSession);
+	const [progress, setProgress] = useState<ProgressState>({
+		entries: [],
+		status: "loading",
+	});
+	const [progressRevision, setProgressRevision] = useState(0);
+	const sessions = repository.sessions;
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Uma conclusão confirmada invalida a consulta compartilhada.
+	useEffect(() => {
+		let subscribed = true;
+		sessions.progress().then(
+			(entries) => {
+				if (subscribed) setProgress({ entries, status: "ready" });
+			},
+			() => {
+				if (subscribed)
+					setProgress((previous) => ({ ...previous, status: "error" }));
+			},
+		);
+		return () => {
+			subscribed = false;
+		};
+	}, [sessions, progressRevision]);
+
+	function retryProgress() {
+		setProgress((previous) => ({ ...previous, status: "loading" }));
+		setProgressRevision((revision) => revision + 1);
+	}
 
 	const updateActiveSession = useCallback((session: WorkoutSession) => {
+		if (session.status === "completed")
+			setProgressRevision((revision) => revision + 1);
 		setActiveSession((previous) =>
 			session.status === "open"
 				? session
@@ -77,7 +115,9 @@ export function WorkoutsProvider({
 		<WorkoutsContext.Provider
 			value={{
 				workouts,
-				sessions: repository.sessions,
+				sessions,
+				progress,
+				retryProgress,
 				activeSession,
 				updateActiveSession,
 				saveWorkout,

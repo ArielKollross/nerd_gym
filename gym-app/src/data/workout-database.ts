@@ -65,6 +65,16 @@ const migrations = [
 		PRIMARY KEY(session_id, position, number)
 	);
 	CREATE INDEX workout_sets_latest ON workout_sets(exercise_id, completed_at DESC);`,
+	`ALTER TABLE workout_sessions ADD COLUMN completed_date TEXT;
+	UPDATE workout_sessions
+	SET completed_date = date(ended_at / 1000.0, 'unixepoch', 'localtime')
+	WHERE status = 'completed';
+	CREATE INDEX workout_sessions_by_progress_date
+		ON workout_sessions(completed_date, sheet_id)
+		WHERE status = 'completed';
+	CREATE INDEX workout_sessions_by_progress_sheet
+		ON workout_sessions(sheet_id, completed_date DESC, id DESC)
+		WHERE status = 'completed';`,
 ];
 
 async function transaction<Result>(

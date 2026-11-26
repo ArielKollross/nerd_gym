@@ -1,4 +1,5 @@
 import { currentSet, remainingRest, setVolume } from "@/utils/active-workout";
+import { localDateKey, type VolumeEntry } from "@/utils/activity";
 import type { SavedWorkout, WorkoutDatabase } from "./workout-database";
 
 type SessionRow = {
@@ -9,6 +10,7 @@ type SessionRow = {
 	restUntil: number | null;
 	skipped: string;
 	endedAt: number | null;
+	completedDate: string | null;
 	durationSeconds: number | null;
 	volume: number | null;
 	status: "open" | "completed" | "cancelled";
@@ -32,8 +34,10 @@ type CompletedSet = SetInput & {
 	completedAt: number;
 };
 
+export type ProgressEntry = VolumeEntry & { count: number; sheetName: string };
+
 const sessionColumns =
-	"id, sheet_id AS sheetId, snapshot, started_at AS startedAt, rest_until AS restUntil, skipped, ended_at AS endedAt, duration_seconds AS durationSeconds, volume, status";
+	"id, sheet_id AS sheetId, snapshot, started_at AS startedAt, rest_until AS restUntil, skipped, ended_at AS endedAt, completed_date AS completedDate, duration_seconds AS durationSeconds, volume, status";
 
 export function createSessionRepository(
 	db: WorkoutDatabase,
@@ -78,11 +82,12 @@ export function createSessionRepository(
 			const volume = session.sets.reduce((total, set) => total + set.volume, 0);
 			await db.runAsync(
 				`UPDATE workout_sessions SET status = ?, ended_at = ?, duration_seconds = ?,
-					volume = ?, rest_until = NULL WHERE id = ?`,
+					volume = ?, completed_date = ?, rest_until = NULL WHERE id = ?`,
 				status,
 				now,
 				Math.max(0, Math.floor((now - session.startedAt) / 1000)),
 				volume,
+				status === "completed" ? localDateKey(new Date(now)) : null,
 				id,
 			);
 			return get(id);
@@ -90,6 +95,25 @@ export function createSessionRepository(
 	}
 
 	return {
+		progress: () =>
+			read(() =>
+				db.getAllAsync<ProgressEntry>(`
+				WITH daily AS (
+					SELECT completed_date AS date, sheet_id AS sheetId, COUNT(*) AS count, SUM(volume) AS volume
+					FROM workout_sessions AS session
+					WHERE status = 'completed' AND completed_date IS NOT NULL
+						AND EXISTS (SELECT 1 FROM workout_sets WHERE session_id = session.id)
+					GROUP BY completed_date, sheet_id
+				)
+				SELECT daily.*, COALESCE(sheet.name, (
+					SELECT json_extract(snapshot, '$.name') FROM workout_sessions
+					WHERE status = 'completed' AND sheet_id = daily.sheetId AND completed_date IS NOT NULL
+					ORDER BY completed_date DESC, id DESC LIMIT 1
+				)) AS sheetName
+				FROM daily LEFT JOIN workout_sheets AS sheet ON sheet.id = daily.sheetId
+				ORDER BY date, sheetId
+			`),
+			),
 		history: () =>
 			read(async () => {
 				const rows = await db.getAllAsync<SessionRow>(

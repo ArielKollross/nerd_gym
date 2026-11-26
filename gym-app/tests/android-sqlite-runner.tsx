@@ -5,6 +5,7 @@ import {
 	createWorkoutRepository,
 	migrateWorkouts,
 } from "@/data/workout-database";
+import { AndroidProgressBenchmark } from "./android-progress-benchmark";
 import { sqliteCases } from "./sqlite-cases";
 
 const databaseName = "workout-sheets.integration.db";
@@ -175,6 +176,7 @@ async function runWithInterruptionCheck() {
 }
 
 export function AndroidSQLiteRunner() {
+	const [showProgressBenchmark, setShowProgressBenchmark] = useState(false);
 	const [result, setResult] = useState("Executando integração SQLite…");
 	const [interruptionStatus, setInterruptionStatus] = useState<
 		"aguardando" | "pronto" | "pausado" | "erro"
@@ -192,8 +194,18 @@ export function AndroidSQLiteRunner() {
 			},
 		);
 	}, []);
+	if (showProgressBenchmark)
+		return (
+			<AndroidProgressBenchmark
+				onBack={() => setShowProgressBenchmark(false)}
+			/>
+		);
 	return (
 		<ScrollView contentContainerStyle={{ padding: 24, paddingTop: 64 }}>
+			<Button
+				title="Abrir teste de desempenho de Progresso"
+				onPress={() => setShowProgressBenchmark(true)}
+			/>
 			<Text selectable>{result}</Text>
 			<Button
 				title="Pausar edição antes do commit"
