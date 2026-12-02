@@ -131,10 +131,46 @@ export const sqliteCases = {
 		},
 	),
 
+	"migra a data local de sessões antigas e preserva a ficha excluída": scenario(
+		async (db) => {
+			await database.migrateWorkouts(db);
+			const repository = database.createWorkoutRepository(db);
+			const sheet = await repository.save({
+				...draft,
+				exercises: [{ ...draft.exercises[0], sets: 1 }],
+			});
+			const endedAt = new Date(2026, 9, 31, 23, 59).getTime();
+			const session = await repository.sessions.start(sheet.id, endedAt - 1000);
+			await repository.sessions.complete(
+				session.id,
+				{ position: 0, number: 1, weight: 20, reps: 10 },
+				endedAt,
+			);
+			await repository.sessions.finish(session.id, endedAt);
+			await repository.remove(sheet.id);
+			await db.execAsync(`
+			DROP INDEX workout_sessions_by_progress_date;
+			DROP INDEX workout_sessions_by_progress_sheet;
+			ALTER TABLE workout_sessions DROP COLUMN completed_date;
+			PRAGMA user_version = 3;
+		`);
+			await database.migrateWorkouts(db);
+			await database.migrateWorkouts(db);
+			equal(await repository.sessions.progress(), [
+				{
+					date: "2026-10-31",
+					sheetId: sheet.id,
+					sheetName: "Costas",
+					count: 1,
+					volume: 200,
+				},
+			]);
+		},
+	),
 	"migra um banco vazio": scenario(async (db) => {
 		await database.migrateWorkouts(db);
 		equal(await database.createWorkoutRepository(db).list(), []);
-		equal(await db.getFirstAsync("PRAGMA user_version"), { user_version: 3 });
+		equal(await db.getFirstAsync("PRAGMA user_version"), { user_version: 4 });
 	}),
 	"atualiza um banco existente e pode repetir a migração": scenario(
 		async (db) => {
@@ -150,7 +186,7 @@ export const sqliteCases = {
 		`);
 			for (let attempt = 0; attempt < 2; attempt++)
 				await database.migrateWorkouts(db);
-			equal(await db.getFirstAsync("PRAGMA user_version"), { user_version: 3 });
+			equal(await db.getFirstAsync("PRAGMA user_version"), { user_version: 4 });
 			const [saved] = await database.createWorkoutRepository(db).list();
 			equal(saved.id, 7);
 			equal(saved.exercises[0].id, 12);

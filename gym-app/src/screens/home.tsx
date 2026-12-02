@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
 import { Link, router } from "expo-router";
+import { useMemo } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -7,15 +8,17 @@ import { ActivityHeatmap } from "@/components/activity-heatmap";
 import { AdBanner } from "@/components/ad-banner";
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
-import { MetricCard } from "@/components/progress";
+import { MetricCard, ProgressContent } from "@/components/progress";
 import { AppText, Duration, SectionHeading } from "@/components/typography";
 import { ExerciseRow } from "@/components/workout-card";
 import { Images } from "@/constants/assets";
 import { useDemoAccount } from "@/contexts/demo-account";
 import { useWorkouts } from "@/contexts/workouts";
+import { useProgressDate } from "@/hooks/use-progress-date";
 import { useTheme } from "@/hooks/use-theme";
+import { progressMetrics } from "@/utils/activity";
 
-function HomeHero() {
+function HomeHero({ today, streak }: { today: Date; streak: number | null }) {
 	const theme = useTheme();
 	return (
 		<View
@@ -51,7 +54,13 @@ function HomeHero() {
 			</Svg>
 			<View className="gap-3">
 				<AppText variant="label" style={{ color: theme.lime }}>
-					QUINTA, 22 DE MAIO
+					{today
+						.toLocaleDateString("pt-BR", {
+							weekday: "long",
+							day: "numeric",
+							month: "long",
+						})
+						.toLocaleUpperCase("pt-BR")}
 				</AppText>
 				<AppText
 					variant="title"
@@ -70,26 +79,31 @@ function HomeHero() {
 					Consistência transforma esforço em resultado.
 				</AppText>
 			</View>
-			<View
-				className="flex-row items-center gap-2 self-end"
-				accessible
-				accessibilityLabel="Sequência demonstrativa: 8 dias seguidos"
-			>
-				<Icon name="flame" size={18} color={theme.lime} />
-				<AppText variant="heading" style={{ color: theme.lime, fontSize: 28 }}>
-					8
-				</AppText>
-				<AppText
-					variant="label"
-					style={{
-						color: theme.onStrongSecondary,
-						fontSize: 9,
-						lineHeight: 12,
-					}}
+			{streak === null ? null : (
+				<View
+					className="flex-row items-center gap-2 self-end"
+					accessible
+					accessibilityLabel={`Sequência atual: ${streak} ${streak === 1 ? "dia seguido" : "dias seguidos"}`}
 				>
-					{"DIAS\nSEGUIDOS"}
-				</AppText>
-			</View>
+					<Icon name="flame" size={18} color={theme.lime} />
+					<AppText
+						variant="heading"
+						style={{ color: theme.lime, fontSize: 28 }}
+					>
+						{streak}
+					</AppText>
+					<AppText
+						variant="label"
+						style={{
+							color: theme.onStrongSecondary,
+							fontSize: 9,
+							lineHeight: 12,
+						}}
+					>
+						{"DIAS\nSEGUIDOS"}
+					</AppText>
+				</View>
+			)}
 		</View>
 	);
 }
@@ -97,9 +111,16 @@ function HomeHero() {
 export function HomeScreen() {
 	const { status } = useDemoAccount();
 	const theme = useTheme();
+	const today = useProgressDate();
+	const year = today.getFullYear();
 	const {
 		workouts: [nextWorkout],
+		progress,
 	} = useWorkouts();
+	const metrics = useMemo(
+		() => progressMetrics(progress.entries, today, year),
+		[progress.entries, today, year],
+	);
 	const previewExercises = nextWorkout?.exercises.slice(0, 3) ?? [];
 	const remainingExercises =
 		(nextWorkout?.exercises.length ?? 0) - previewExercises.length;
@@ -117,7 +138,10 @@ export function HomeScreen() {
 					accessibilityLabel="Conteúdo de Início"
 					style={{ width: "100%", maxWidth: 720, backgroundColor: theme.paper }}
 				>
-					<HomeHero />
+					<HomeHero
+						today={today}
+						streak={progress.status === "ready" ? metrics.currentStreak : null}
+					/>
 					<View
 						className="gap-5 px-5 py-7"
 						style={{
@@ -204,44 +228,44 @@ export function HomeScreen() {
 						className="gap-5 px-5 py-7"
 						style={{ borderTopWidth: 8, borderTopColor: theme.surfaceSelected }}
 					>
-						<SectionHeading
-							eyebrow="SEU RITMO"
-							title="Um ano em movimento"
-							action={
-								<View
-									className="items-end"
-									accessible
-									accessibilityLabel="94 treinos demonstrativos"
-								>
-									<AppText variant="heading" style={{ color: theme.green }}>
-										94
-									</AppText>
-									<AppText variant="label" muted style={{ fontSize: 9 }}>
-										TREINOS
-									</AppText>
+						<ProgressContent>
+							<SectionHeading
+								eyebrow="SEU RITMO"
+								title="Um ano em movimento"
+								action={
+									<View
+										className="items-end"
+										accessible
+										accessibilityLabel={`${metrics.annual} treinos em ${year}`}
+									>
+										<AppText variant="heading" style={{ color: theme.green }}>
+											{metrics.annual}
+										</AppText>
+										<AppText variant="label" muted style={{ fontSize: 9 }}>
+											TREINOS
+										</AppText>
+									</View>
+								}
+							/>
+
+							<ActivityHeatmap key={year} year={year} values={metrics.counts} />
+							<View className="flex-row flex-wrap gap-3">
+								<View style={{ flex: 1, minWidth: 120 }}>
+									<MetricCard
+										icon="flame"
+										value={`${metrics.currentStreak} ${metrics.currentStreak === 1 ? "dia" : "dias"}`}
+										label="Sequência atual"
+									/>
 								</View>
-							}
-						/>
-						<ActivityHeatmap year={2025} />
-						<View className="flex-row flex-wrap gap-3">
-							<View style={{ flex: 1, minWidth: 120 }}>
-								<MetricCard
-									icon="flame"
-									value="8 dias"
-									label="Sequência atual"
-								/>
+								<View style={{ flex: 1, minWidth: 120 }}>
+									<MetricCard
+										icon="calendar"
+										value={`${metrics.monthly} ${metrics.monthly === 1 ? "treino" : "treinos"}`}
+										label="Este mês"
+									/>
+								</View>
 							</View>
-							<View style={{ flex: 1, minWidth: 120 }}>
-								<MetricCard
-									icon="calendar"
-									value="12 treinos"
-									label="Este mês"
-								/>
-							</View>
-						</View>
-						<AppText variant="meta" muted>
-							Métricas demonstrativas.
-						</AppText>
+						</ProgressContent>
 						<Button
 							label="Ver progresso"
 							variant="secondary"

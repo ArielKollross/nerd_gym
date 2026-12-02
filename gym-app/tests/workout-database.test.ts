@@ -348,3 +348,69 @@ test("reverte a série se a gravação do descanso falha e permite repetir", asy
 		await db.closeAsync();
 	}
 });
+
+test("consulta progresso em disco com data local e uma contagem por sessão elegível", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "gym-app-progress-"));
+	const filename = join(directory, "progress.db");
+	const beforeMidnight = new Date(2026, 9, 31, 23, 59).getTime();
+	const midnight = new Date(2026, 10, 1, 0, 0).getTime();
+	const draft = {
+		...sessionDraft,
+		exercises: [{ ...sessionDraft.exercises[0], sets: 2 }],
+	};
+	try {
+		const db = await openFile(filename);
+		try {
+			await migrateWorkouts(db);
+			const { save, sessions } = createWorkoutRepository(db);
+			const sheet = await save(draft);
+			const completed = await sessions.start(sheet.id, beforeMidnight - 10000);
+			await sessions.complete(
+				completed.id,
+				{ position: 0, number: 1, weight: 10, reps: 5 },
+				beforeMidnight - 2000,
+			);
+			await sessions.complete(
+				completed.id,
+				{ position: 0, number: 2, weight: 10, reps: 5 },
+				beforeMidnight - 1000,
+			);
+			await sessions.finish(completed.id, beforeMidnight);
+			await sessions.finish(completed.id, midnight);
+			const cancelled = await sessions.start(sheet.id, midnight);
+			await sessions.complete(
+				cancelled.id,
+				{ position: 0, number: 1, weight: 10, reps: 5 },
+				midnight,
+			);
+			await sessions.cancel(cancelled.id, midnight);
+			const next = await sessions.start(sheet.id, midnight);
+			await sessions.complete(
+				next.id,
+				{ position: 0, number: 1, weight: 15, reps: 5 },
+				midnight,
+			);
+			await sessions.skipExercise(next.id, 0);
+			await sessions.finish(next.id, midnight);
+		} finally {
+			await db.closeAsync();
+		}
+		const reopened = await openFile(filename);
+		try {
+			await migrateWorkouts(reopened);
+			const { sessions } = createWorkoutRepository(reopened);
+			expect(await sessions.history()).toEqual([
+				expect.objectContaining({ completedDate: "2026-11-01" }),
+				expect.objectContaining({ completedDate: "2026-10-31" }),
+			]);
+			expect(await sessions.progress()).toEqual([
+				expect.objectContaining({ date: "2026-10-31", count: 1, volume: 100 }),
+				expect.objectContaining({ date: "2026-11-01", count: 1, volume: 75 }),
+			]);
+		} finally {
+			await reopened.closeAsync();
+		}
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});

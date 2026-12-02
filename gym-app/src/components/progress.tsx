@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { useWorkouts } from "@/contexts/workouts";
 import { useTheme } from "@/hooks/use-theme";
 import { ActivityHeatmap } from "./activity-heatmap";
+import { Button } from "./button";
 import { Icon, type IconName } from "./icon";
 import { AppText, SectionHeading } from "./typography";
 
@@ -136,4 +138,30 @@ export function MilestoneCard({
 			</AppText>
 		</View>
 	);
+}
+
+export function ProgressContent({ children }: { children: ReactNode }) {
+	const { progress, retryProgress } = useWorkouts();
+	if (progress.status === "loading") {
+		return (
+			<AppText muted accessibilityLiveRegion="polite">
+				Carregando atividade…
+			</AppText>
+		);
+	}
+	if (progress.status === "error") {
+		return (
+			<View className="gap-2">
+				<AppText accessibilityRole="alert">
+					Não foi possível carregar a atividade.
+				</AppText>
+				<Button
+					label="Tentar novamente"
+					variant="secondary"
+					onPress={retryProgress}
+				/>
+			</View>
+		);
+	}
+	return children;
 }
